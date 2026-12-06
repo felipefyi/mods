@@ -1,0 +1,8 @@
+# Written by Claude Code each time it loads a mod; regenerated, never edited.
+*/.claude-plugin/types/
+.DS_Store
+.debug.log
+
+# Reading material kept beside the mods, not part of them.
+/*.md
+!/README.md
