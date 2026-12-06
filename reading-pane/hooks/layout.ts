@@ -274,7 +274,8 @@ export function blockMargins(b: Block): { top: number; bottom: number } {
     case 'h1': return { top: 0, bottom: 1 }
     case 'h2': return { top: 2, bottom: 1 }
     case 'h3': return { top: 1, bottom: 0 }
-    case 'li': return { top: 0, bottom: b.isListEnd ? 1 : 0 }
+    // Half a row between a list's items, a full row after the list.
+    case 'li': return { top: 0, bottom: b.isListEnd ? 1 : 0.5 }
     default: return { top: 0, bottom: 1 }
   }
 }

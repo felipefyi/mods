@@ -28,7 +28,7 @@ The file opens in the pane. Paths can be absolute, relative to the session's fol
 
 Where the progress sits depends on the app:
 
-- **Desktop app**: the pane holds only the document and scrolls smoothly like any other pane. The app wraps the text itself, so the title is drawn at title size in bold, `##` sections at title size in semibold, `###` subsections in semibold, with space above sections, a line between paragraphs, hanging indents on list items, a rule beside quotes and margins at the sides. The progress bar, the section and time left, and a Contents button sit in a slim, padded band above the message box, which stays put while you scroll. The band shows while the pane is open.
+- **Desktop app**: the pane holds only the document and scrolls smoothly like any other pane. The app wraps the text itself, so the title is drawn at title size in bold, `##` sections at title size in semibold, `###` subsections in semibold, with space above sections, a line between paragraphs, list items with their markers aligned to the first line and a little space between them, a rule beside quotes and margins at the sides. The progress bar, the section and time left, and a Contents button sit in a slim, padded band above the message box, which stays put while you scroll. The band shows only while the reading pane is the tab on show: switch to another tab or minimize the pane and it goes away within a second.
 - **Terminal**: the pane pins a text bar at its top, with a mark where each `##` section starts, and the section and time left under it. The pane moves the text under it itself, so the bar never scrolls away.
 
 ## Moving around

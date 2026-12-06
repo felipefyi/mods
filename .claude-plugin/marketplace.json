@@ -1,6 +1,6 @@
 {
   "name": "mods",
-  "owner": { "name": "Felipe" },
+  "owner": { "name": "felipefyi" },
   "plugins": [
     {
       "name": "reading-pane",
