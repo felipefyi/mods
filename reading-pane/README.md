@@ -23,7 +23,7 @@ The file opens in the pane. Paths can be absolute, relative to the session's fol
 - **Progress** with the percentage read.
 - **Where you are and time left**, such as `Details › 2. Are engineers still doing… · ~16 min left`, or `done` at the end. Time left assumes 230 words a minute.
 - **Contents**: a list of the headings. Pick one to jump to it. In the desktop app, sections are semibold, subsections indented, yours sits on a tinted row and the row under the pointer lights up; in the terminal, yours is marked `▸`.
-- **The document**: headings, bold, italics, inline code, links, lists, quotes, code blocks and divider lines each styled their own way. Tables show as plain text and images are left out.
+- **The document**: parsed by [marked](https://github.com/markedjs/marked), so it reads Markdown as GitHub does. Headings, bold, italics, inline code, links, quotes, code blocks and divider lines are each styled their own way; lists keep their numbering, nesting and task boxes (☐ ☑); tables show as aligned rows; images show their alt text; HTML tags are left out.
 - **Minimized** (the desktop app's widget): the title, the percentage and the bar.
 
 Where the progress sits depends on the app:
@@ -49,6 +49,9 @@ The mouse wheel and trackpad scroll the document. In the desktop app, click Cont
 | File | Holds |
 | --- | --- |
 | `hooks/register.tsx` | The `/read` command, the pane and its scrolling |
-| `hooks/layout.ts` | Turns Markdown into rows that fit the pane's width |
+| `hooks/layout.ts` | Turns marked's tokens into blocks for the desktop app and rows that fit the terminal pane's width |
 | `hooks/reading.test.tsx` | Tests, run with `claude plugin test .` |
 | `types/index.d.ts` | The values the mod keeps for the session: the document, your place, whether contents is open |
+| `vendor/marked.esm.js` | [marked](https://github.com/markedjs/marked) 18.2.1, copied as published (a mod can only import files inside its own folder), with its type declarations and `marked.LICENSE` (MIT) |
+
+To update marked, replace the three `vendor/` files with the same files from a newer release (`lib/marked.esm.js`, `lib/marked.d.ts` renamed to `marked.esm.d.ts`, and `LICENSE`), then run the tests.

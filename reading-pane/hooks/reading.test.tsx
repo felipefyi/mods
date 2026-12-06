@@ -195,8 +195,9 @@ test('the desktop pane sizes and spaces headings and paragraphs', async ($, on) 
 })
 
 test('a quote followed by a line keeps its place, and links may hold parentheses', () => {
-  const blocks = parseBlocks('> Note: tested on 2.1\nSee below.')
-  expect(blocks.map(b => b.kind)).toEqual(['quote', 'p'])
+  // Markdown's rule: a line right after a quote continues it; a blank line ends it.
+  expect(parseBlocks('> Note: tested on 2.1\nSee below.').map(b => [b.kind, b.text])).toEqual([['quote', 'Note: tested on 2.1 See below.']])
+  expect(parseBlocks('> Note: tested on 2.1\n\nSee below.').map(b => b.kind)).toEqual(['quote', 'p'])
   const spans = parseInline('[Spec](https://en.wikipedia.org/wiki/Markdown_(language)) done')
   expect(spans.map(s => [s.style, s.text])).toEqual([['link', 'Spec'], ['plain', ' done']])
 })
@@ -352,4 +353,15 @@ test('desktop list items are top-aligned with a little space between them', asyn
   expect((await ui.find({ type: 'Box', key: 'b-1' }))?.props).toMatchObject({ alignItems: 'flex-start', marginBottom: 0.5 })
   expect((await ui.find({ type: 'Box', key: 'b-2' }))?.props).toMatchObject({ alignItems: 'flex-start', marginBottom: 1 })
   await ui.unmount()
+})
+
+test('the library covers nested lists, tasks, numbering, tables, entities and escapes', () => {
+  const md = ['3. three', '4. four', '   - nested *em*', '', '- [ ] todo', '- [x] done', '', '| h | value |', '|---|---|', '| a | 1 |', '', 'Tom &amp; Jerry \\*not italic\\* <b>bold?</b>'].join('\n')
+  const blocks = parseBlocks(md)
+  expect(blocks.map(b => [b.kind, b.marker, b.depth])).toEqual([
+    ['li', '3.', 0], ['li', '4.', 0], ['li', '•', 1], ['li', '☐', 0], ['li', '☑', 0], ['code', '', 0], ['p', '', 0],
+  ])
+  expect(blocks[2]?.spans).toEqual([{ text: 'nested ', style: 'plain' }, { text: 'em', style: 'italic' }])
+  expect(blocks[5]?.text.split('\n')[0]).toBe('h │ value')
+  expect(blocks[6]?.text).toBe('Tom & Jerry *not italic* bold?')
 })
