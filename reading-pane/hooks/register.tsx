@@ -8,7 +8,7 @@ import type { Block, Heading, Layout, Row, Span } from './layout'
 const PANE = 'reading-pane'
 const WORDS_PER_MINUTE = 230
 // The desktop pane's side padding, in columns.
-const PAGE_PADDING = 2
+const PAGE_PADDING = 1.5
 // The progress band's side padding, in columns.
 const BAND_PADDING = 1.5
 // The band's bar: as thick as the app's own Progress, and the space above it.
@@ -26,6 +26,8 @@ const tocOpen = atom({ plugin: 'reading-pane', key: 'tocOpen' } as const, false,
 const isOpen = atom({ plugin: 'reading-pane', key: 'isOpen' } as const, false, { shape: 'open-1' })
 // The terminal's Contents list: its first heading in view, paged by the wheel.
 const tocOffset = atom({ plugin: 'reading-pane', key: 'tocOffset' } as const, 0, { shape: 'tocOffset-1' })
+// Whether the reading pane is the tab on show: the band appears only then.
+const isShown = atom({ plugin: 'reading-pane', key: 'isShown' } as const, false, { shape: 'shown-1' })
 
 // Two ways to scroll. The terminal lets the mod move its own window under a
 // header pinned in the pane. The desktop app scrolls a pane's body itself
@@ -39,6 +41,8 @@ let paneCols = 0
 let paneBodyRows = 0
 // How far the terminal's Contents list can page.
 let tocMax = 0
+// Whether the pane last drew minimized, as the desktop app's widget.
+let isPaneWidget = false
 
 let rowCache: { text: string; width: number; result: Layout } | undefined
 function layoutFor(text: string, width: number): Layout {
@@ -164,6 +168,16 @@ export const register: Register = on => {
       description: 'Open a Markdown file in the reading pane, with a progress bar',
       argumentHint: '<file.md>',
     })
+    // No event says the person switched tabs, so look once a second whether
+    // the reading pane is the one on show (and not minimized), and write it
+    // only when it changes: that redraws the band alone, not the document.
+    $.clock.every(1000, () => {
+      void (async () => {
+        const pane = (await $.ui.panes()).find(p => p.id === PANE)
+        const shown = !!pane && pane.isShown && pane.isPlaced && !isPaneWidget
+        if (shown !== (await read($, isShown))) await update($, isShown, () => shown)
+      })().catch(() => {})
+    })
     return next(e)
   })
 
@@ -193,6 +207,7 @@ export const register: Register = on => {
     if (!current) return { text: 'Usage: /read <file.md>' }
     await update($, tocOpen, () => false)
     await update($, isOpen, () => true)
+    await update($, isShown, () => true)
     // Re-reading the same file keeps your place; a new file starts at the top.
     const keptOffset = isSameFile ? await read($, offset) : 0
     if (!isSameFile) await update($, offset, () => 0)
@@ -208,7 +223,10 @@ export const register: Register = on => {
   })
 
   on('ui.close', async ($, e, next) => {
-    if (e.id === PANE) await update($, isOpen, () => false)
+    if (e.id === PANE) {
+      await update($, isOpen, () => false)
+      await update($, isShown, () => false)
+    }
     return next(e)
   })
 
@@ -256,6 +274,7 @@ export const register: Register = on => {
     const cols = Math.max(16, e.props.bodyColumns)
     const title = current.name.replace(/\.md$/i, '')
     const isTocOpen = await read($, tocOpen)
+    isPaneWidget = isWidget
     if (!isWidget) {
       if (isNative !== !isTerminal) {
         maxOffset = Number.MAX_SAFE_INTEGER
@@ -368,7 +387,9 @@ export const register: Register = on => {
             return <Box {...space}><Text weight="semibold">{b.spans.map(drawSpan)}</Text></Box>
           case 'li':
             return (
-              <Box {...space} flexDirection="row" paddingLeft={b.depth * 2}>
+              // Marker and text share their first line: top-aligned, not centred
+              // against an item that wraps.
+              <Box {...space} flexDirection="row" alignItems="flex-start" paddingLeft={b.depth * 2}>
                 <Box width={b.marker.length + 2} flexShrink={0}><Text dimColor={b.marker === '•'}>{b.marker}</Text></Box>
                 <Box flexGrow={1} flexShrink={1}><Text>{b.spans.map(drawSpan)}</Text></Box>
               </Box>
@@ -484,7 +505,8 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.surface === 'terminal' || e.props.hasSurvey || paneCols === 0 || !isNative) return next(e)
     const current = await read($, doc)
-    if (!current || !(await read($, isOpen))) return next(e)
+    // Only while the reading pane is the tab on show, not minimized.
+    if (!current || !(await read($, isOpen)) || !(await read($, isShown))) return next(e)
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const { blocks, outline } = blocksFor(current.text)

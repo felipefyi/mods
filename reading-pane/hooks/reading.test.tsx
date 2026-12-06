@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import { layout, parseBlocks, parseInline, sectionAt } from './layout'
 import { barRuns } from './register'
@@ -319,4 +319,37 @@ test('an early scroll report from a pane not drawn yet does not read as done', a
   expect((await band.find({ type: 'Text', text: /^\d+% · / }))?.text).toMatch(/^50% · /)
   await band.unmount()
   await pane.unmount()
+})
+
+test('the band shows only while the reading pane is the tab on show', async ($, on) => {
+  let isPaneShown = true
+  const clock = mock.clock(on)
+  on('ui.panes', () => ({ value: [{ id: 'reading-pane', title: 'report.md', isShown: isPaneShown, isFocused: false, isPlaced: true }] }))
+  await openNested($, on)
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Button', key: 'contents' })).toBeTruthy()
+
+  isPaneShown = false
+  await clock.advance(1000)
+  expect(await band.find({ type: 'Button', key: 'contents' })).toBeFalsy()
+
+  isPaneShown = true
+  await clock.advance(1000)
+  expect(await band.find({ type: 'Button', key: 'contents' })).toBeTruthy()
+  await band.unmount()
+  await pane.unmount()
+})
+
+test('desktop list items are top-aligned with a little space between them', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'read' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('fs.read', () => ({ value: '# List\n\n1. First item that is long enough to wrap onto a second line in a narrow pane.\n2. Second\n\nAfter.' }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'read', args: 'l.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Box', key: 'b-1' }))?.props).toMatchObject({ alignItems: 'flex-start', marginBottom: 0.5 })
+  expect((await ui.find({ type: 'Box', key: 'b-2' }))?.props).toMatchObject({ alignItems: 'flex-start', marginBottom: 1 })
+  await ui.unmount()
 })

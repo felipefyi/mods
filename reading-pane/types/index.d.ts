@@ -8,6 +8,7 @@ declare module 'claude-code' {
       tocOpen: Shaped<boolean>
       isOpen: Shaped<boolean>
       tocOffset: Shaped<number>
+      isShown: Shaped<boolean>
     }
   }
 }
