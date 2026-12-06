@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { layout, parseBlocks, parseInline, sectionAt } from './layout'
+import { layout, parseBlocks, sectionAt } from './layout'
 import { barRuns } from './register'
 
 const PANE = {
@@ -198,7 +198,7 @@ test('a quote followed by a line keeps its place, and links may hold parentheses
   // Markdown's rule: a line right after a quote continues it; a blank line ends it.
   expect(parseBlocks('> Note: tested on 2.1\nSee below.').map(b => [b.kind, b.text])).toEqual([['quote', 'Note: tested on 2.1 See below.']])
   expect(parseBlocks('> Note: tested on 2.1\n\nSee below.').map(b => b.kind)).toEqual(['quote', 'p'])
-  const spans = parseInline('[Spec](https://en.wikipedia.org/wiki/Markdown_(language)) done')
+  const spans = parseBlocks('[Spec](https://en.wikipedia.org/wiki/Markdown_(language)) done')[0]?.spans ?? []
   expect(spans.map(s => [s.style, s.text])).toEqual([['link', 'Spec'], ['plain', ' done']])
 })
 
