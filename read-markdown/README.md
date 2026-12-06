@@ -1,4 +1,4 @@
-# Reading pane
+# read-markdown
 
 Read a Markdown file in a pane beside the chat, with a reading progress bar that stays pinned at the top while the text scrolls under it. It works in the terminal and the desktop app.
 
@@ -7,16 +7,16 @@ Read a Markdown file in a pane beside the chat, with a reading progress bar that
 At a Claude Code prompt, answer `y` to add the marketplace, then pick a scope:
 
 ```
-/plugin install reading-pane --marketplace felipefyi/mods
+/plugin install read-markdown --marketplace felipefyi/mods
 ```
 
 ## Using it
 
 ```
-/read ~/notes/report.md
+/read-markdown ~/notes/report.md
 ```
 
-The file opens in the pane. Paths can be absolute, relative to the session's folder, or start with `~`. Quotes around a path are fine. Run `/read` with no path to reopen the last file, and run it again on the same file to reload it after the file changes. You keep your place either way.
+The file opens in the pane. Paths can be absolute, relative to the session's folder, or start with `~`. Quotes around a path are fine. Run `/read-markdown` with no path to reopen the last file, and run it again on the same file to reload it after the file changes. You keep your place either way.
 
 ## What you see
 
@@ -41,14 +41,14 @@ The mouse wheel and trackpad scroll the document. In the desktop app, click Cont
 - In the desktop app a pane scrolls its content before a mod hears of it, so a bar inside the pane can't stay pinned there without flickering. That is why the desktop bar lives in the band.
 - The terminal's section marks can't be clicked: the bar is drawn as text, and only buttons take clicks. Use the contents list to jump.
 - In the terminal the arrow keys don't scroll the pane; use the mouse wheel or trackpad.
-- The pane doesn't watch the file. Run `/read` on it again after it changes.
+- The pane doesn't watch the file. Run `/read-markdown` on it again after it changes.
 - A tree draws its first 100,000 characters of text, so a very long document is cut off near the end in the desktop app.
 
 ## Files
 
 | File | Holds |
 | --- | --- |
-| `hooks/register.tsx` | The `/read` command, the pane and its scrolling |
+| `hooks/register.tsx` | The `/read-markdown` command, the pane and its scrolling |
 | `hooks/layout.ts` | Turns marked's tokens into blocks for the desktop app and rows that fit the terminal pane's width |
 | `hooks/reading.test.tsx` | Tests, run with `claude plugin test .` |
 | `types/index.d.ts` | The values the mod keeps for the session: the document, your place, whether contents is open |
