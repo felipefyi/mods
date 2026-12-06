@@ -1,0 +1,11 @@
+{
+  "name": "mods",
+  "owner": { "name": "Felipe" },
+  "plugins": [
+    {
+      "name": "reading-pane",
+      "source": "./reading-pane",
+      "description": "Read Markdown files in a side pane with a pinned reading progress bar"
+    }
+  ]
+}
