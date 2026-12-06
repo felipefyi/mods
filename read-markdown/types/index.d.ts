@@ -2,7 +2,7 @@ export type ReadingDoc = { path: string; name: string; text: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    'reading-pane': {
+    'read-markdown': {
       doc: Shaped<ReadingDoc | null>
       offset: Shaped<number>
       tocOpen: Shaped<boolean>
