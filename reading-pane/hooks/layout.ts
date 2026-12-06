@@ -1,6 +1,10 @@
-// Pure Markdown-to-rows layout: every row it returns fits `width` cells, so
-// the pane can scroll its own window one row at a time and keep the progress
-// bar pinned above it.
+// Markdown, parsed by marked's lexer, turned into what the pane draws: blocks
+// (headings, paragraphs, list items, quotes, code) that a surface wraps itself
+// (the desktop app), and rows that each fit `width` cells for the terminal,
+// where the pane scrolls its own window under a pinned progress bar.
+
+import { lexer } from '../vendor/marked.esm.js'
+import type { Token, Tokens } from '../vendor/marked.esm.js'
 
 export type Style = 'plain' | 'bold' | 'italic' | 'code' | 'link'
 export type Span = { text: string; style: Style }
@@ -9,25 +13,163 @@ export type Row = { kind: RowKind; spans: Span[]; prefix: string }
 export type Heading = { row: number; text: string; level: number }
 export type Layout = { rows: Row[]; headings: Heading[]; words: number }
 
-// A link's address may hold one level of balanced parentheses, as Wikipedia's do.
-const INLINE = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\((?:[^()]|\([^()]*\))*\)|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g
-
-export function parseInline(text: string): Span[] {
-  const spans: Span[] = []
-  let last = 0
-  for (const m of text.matchAll(INLINE)) {
-    const at = m.index ?? 0
-    if (at > last) spans.push({ text: text.slice(last, at), style: 'plain' })
-    const t = m[0]
-    if (t.startsWith('**') || t.startsWith('__')) spans.push({ text: t.slice(2, -2), style: 'bold' })
-    else if (t.startsWith('`')) spans.push({ text: t.slice(1, -1), style: 'code' })
-    else if (t.startsWith('[')) spans.push({ text: t.slice(1, t.indexOf('](')), style: 'link' })
-    else spans.push({ text: t.slice(1, -1), style: 'italic' })
-    last = at + t.length
-  }
-  if (last < text.length) spans.push({ text: text.slice(last), style: 'plain' })
-  return spans
+export type BlockKind = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'code' | 'rule'
+export type Block = {
+  kind: BlockKind
+  text: string
+  spans: Span[]
+  /** A list item's marker: `•`, its number such as `2.`, or a task's box. */
+  marker: string
+  /** A list item's nesting depth, 0 at the margin. */
+  depth: number
+  /** True on a list's last item, which keeps the space below the list. */
+  isListEnd: boolean
 }
+
+// ── Inline text ──────────────────────────────────────────────────────────────
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+
+/** The lexer leaves HTML entities as written; the pane shows characters. */
+function decodeEntities(text: string) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
+    if (name[0] === '#') {
+      const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10)
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole
+    }
+    return ENTITIES[name.toLowerCase()] ?? whole
+  })
+}
+
+function pushSpan(out: Span[], text: string, style: Style) {
+  if (text === '') return
+  const prev = out[out.length - 1]
+  if (prev && prev.style === style) prev.text += text
+  else out.push({ text, style })
+}
+
+/**
+ * Flattens marked's inline tokens into styled runs. Styles don't nest in the
+ * pane, so the outer one wins (a link's bold words stay a link); soft line
+ * breaks fold into spaces, as a reader sees them.
+ */
+function inlineSpans(tokens: Token[] | undefined, style: Style = 'plain', out: Span[] = []): Span[] {
+  for (const t of tokens ?? []) {
+    switch (t.type) {
+      case 'strong':
+        inlineSpans((t as Tokens.Strong).tokens, style === 'plain' ? 'bold' : style, out)
+        break
+      case 'em':
+        inlineSpans((t as Tokens.Em).tokens, style === 'plain' ? 'italic' : style, out)
+        break
+      case 'codespan':
+        pushSpan(out, decodeEntities((t as Tokens.Codespan).text), 'code')
+        break
+      case 'link':
+        inlineSpans((t as Tokens.Link).tokens, 'link', out)
+        break
+      case 'image':
+        pushSpan(out, (t as Tokens.Image).text || 'image', 'italic')
+        break
+      case 'br':
+        pushSpan(out, ' ', style)
+        break
+      case 'html':
+      case 'tag':
+      case 'checkbox':
+        // Raw tags are left out; a task's box is drawn as its marker.
+        break
+      default: {
+        const nested = (t as { tokens?: Token[] }).tokens
+        if (nested && nested.length > 0) inlineSpans(nested, style, out)
+        else if ('text' in t && typeof t.text === 'string') pushSpan(out, decodeEntities(t.text).replace(/\s*\n\s*/g, ' '), style)
+      }
+    }
+  }
+  return out
+}
+
+/** Inline Markdown as styled runs: `**bold**`, `*italic*`, `` `code` ``, links. */
+export function parseInline(text: string): Span[] {
+  const first = lexer(text)[0] as { tokens?: Token[] } | undefined
+  return inlineSpans(first?.tokens)
+}
+
+const textOf = (spans: Span[]) => spans.map(s => s.text).join('')
+
+// ── Blocks ───────────────────────────────────────────────────────────────────
+
+/** A table as aligned rows of plain text, drawn as code. */
+function tableText(t: Tokens.Table) {
+  const cell = (c: Tokens.TableCell) => textOf(inlineSpans(c.tokens))
+  const rows = [t.header.map(cell), ...t.rows.map(r => r.map(cell))]
+  const widths = rows[0]?.map((_, i) => Math.max(...rows.map(r => (r[i] ?? '').length))) ?? []
+  const line = (r: string[]) => r.map((c, i) => c.padEnd(widths[i] ?? 0)).join(' │ ').trimEnd()
+  const [head, ...body] = rows
+  return [line(head ?? []), widths.map(w => '─'.repeat(w)).join('─┼─'), ...body.map(line)].join('\n')
+}
+
+function pushBlocks(tokens: Token[], out: Block[], depth: number, inQuote: boolean) {
+  const push = (kind: BlockKind, spans: Span[], marker = '', d = depth) =>
+    out.push({ kind, text: textOf(spans), spans, marker, depth: d, isListEnd: false })
+
+  for (const t of tokens) {
+    switch (t.type) {
+      case 'heading': {
+        const h = t as Tokens.Heading
+        push(h.depth === 1 ? 'h1' : h.depth === 2 ? 'h2' : 'h3', inlineSpans(h.tokens))
+        break
+      }
+      case 'paragraph':
+      case 'text': {
+        const spans = inlineSpans((t as Tokens.Paragraph).tokens ?? [{ type: 'text', raw: t.raw, text: (t as Tokens.Text).text } as Token])
+        push(inQuote ? 'quote' : 'p', spans)
+        break
+      }
+      case 'blockquote':
+        pushBlocks((t as Tokens.Blockquote).tokens, out, depth, true)
+        break
+      case 'list': {
+        const list = t as Tokens.List
+        const start = typeof list.start === 'number' ? list.start : 1
+        list.items.forEach((item, i) => {
+          const marker = item.task ? (item.checked ? '☑' : '☐') : list.ordered ? `${start + i}.` : '•'
+          // An item's own text, then any list nested in it, one level deeper.
+          const own = item.tokens.filter(x => x.type !== 'list')
+          const spans = own.flatMap(x => (x.type === 'text' || x.type === 'paragraph' ? inlineSpans((x as Tokens.Text).tokens ?? []) : []))
+          push('li', spans, marker)
+          for (const nested of item.tokens.filter(x => x.type === 'list')) pushBlocks([nested], out, depth + 1, inQuote)
+        })
+        const last = out[out.length - 1]
+        if (last?.kind === 'li') last.isListEnd = true
+        break
+      }
+      case 'code':
+        out.push({ kind: 'code', text: (t as Tokens.Code).text, spans: [{ text: (t as Tokens.Code).text, style: 'code' }], marker: '', depth, isListEnd: false })
+        break
+      case 'table': {
+        const text = tableText(t as Tokens.Table)
+        out.push({ kind: 'code', text, spans: [{ text, style: 'code' }], marker: '', depth, isListEnd: false })
+        break
+      }
+      case 'hr':
+        push('rule', [])
+        break
+      default:
+        // space, def, raw html: nothing to draw.
+        break
+    }
+  }
+}
+
+/** Markdown as headings, paragraphs, list items, quotes and code, in order. */
+export function parseBlocks(markdown: string): Block[] {
+  const out: Block[] = []
+  pushBlocks(lexer(markdown.replace(/\r\n?/g, '\n')), out, 0, false)
+  return out
+}
+
+// ── Terminal rows ────────────────────────────────────────────────────────────
 
 // Greedy word wrap across styled spans; a word longer than the line is cut.
 function wrapSpans(spans: Span[], width: number): Span[][] {
@@ -78,68 +220,60 @@ function hardWrap(text: string, width: number): string[] {
   return out
 }
 
+/** The document as rows that each fit `width` cells, with its headings' rows. */
 export function layout(markdown: string, width: number): Layout {
   const rows: Row[] = []
   const headings: Heading[] = []
-  let words = 0
-  let inCode = false
-  const src = markdown.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n')
-
   const blank = () => {
     if (rows.length > 0 && rows[rows.length - 1]?.kind !== 'blank') rows.push({ kind: 'blank', spans: [], prefix: '' })
   }
-  const block = (kind: RowKind, text: string, first: string, rest: string) => {
-    words += text.split(/\s+/).filter(Boolean).length
-    wrapSpans(parseInline(text), width - first.length).forEach((spans, i) =>
-      rows.push({ kind, spans, prefix: i === 0 ? first : rest }),
-    )
-  }
+  const wrapped = (kind: RowKind, spans: Span[], first: string, rest: string) =>
+    wrapSpans(spans, width - first.length).forEach((line, i) => rows.push({ kind, spans: line, prefix: i === 0 ? first : rest }))
 
-  for (const raw of src) {
-    if (/^\s*(```|~~~)/.test(raw)) {
-      inCode = !inCode
-      if (inCode) blank()
-      continue
+  const blocks = parseBlocks(markdown)
+  for (const b of blocks) {
+    switch (b.kind) {
+      case 'h1':
+      case 'h2':
+      case 'h3':
+        blank()
+        headings.push({ row: rows.length, text: b.text, level: b.kind === 'h1' ? 1 : b.kind === 'h2' ? 2 : 3 })
+        wrapped(b.kind, b.spans, '', '')
+        blank()
+        break
+      case 'li': {
+        const indent = '  '.repeat(Math.min(b.depth, 4))
+        const marker = `${b.marker} `
+        wrapped('body', b.spans, indent + marker, indent + ' '.repeat(marker.length))
+        if (b.isListEnd) blank()
+        break
+      }
+      case 'quote':
+        wrapped('quote', b.spans, '│ ', '│ ')
+        blank()
+        break
+      case 'code':
+        blank()
+        for (const line of b.text.split('\n')) {
+          for (const part of hardWrap(line, width - 2)) rows.push({ kind: 'code', spans: [{ text: part, style: 'code' }], prefix: '  ' })
+        }
+        blank()
+        break
+      case 'rule':
+        blank()
+        rows.push({ kind: 'rule', spans: [{ text: '─'.repeat(Math.max(4, width)), style: 'plain' }], prefix: '' })
+        blank()
+        break
+      default:
+        wrapped('body', b.spans, '', '')
+        blank()
     }
-    if (inCode) {
-      words += raw.split(/\s+/).filter(Boolean).length
-      for (const part of hardWrap(raw, width - 2)) rows.push({ kind: 'code', spans: [{ text: part, style: 'code' }], prefix: '  ' })
-      continue
-    }
-    const line = raw.trimEnd()
-    if (line.trim() === '') { blank(); continue }
-
-    const h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line)
-    if (h) {
-      blank()
-      const level = (h[1] ?? '#').length
-      const title = h[2] ?? ''
-      headings.push({ row: rows.length, text: title.replace(/[*_`]/g, ''), level })
-      block(level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3', title, '', '')
-      blank()
-      continue
-    }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
-      blank()
-      rows.push({ kind: 'rule', spans: [{ text: '─'.repeat(Math.max(4, width)), style: 'plain' }], prefix: '' })
-      blank()
-      continue
-    }
-    const q = /^\s*>\s?(.*)$/.exec(line)
-    if (q) { block('quote', q[1] ?? '', '│ ', '│ '); continue }
-    const li = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
-    if (li) {
-      const indent = ' '.repeat(Math.min((li[1] ?? '').length, 8))
-      const mark = li[2] ?? '-'
-      const marker = /\d/.test(mark) ? `${mark} ` : '• '
-      block('body', li[3] ?? '', indent + marker, indent + ' '.repeat(marker.length))
-      continue
-    }
-    block('body', line.trim(), '', '')
   }
   while (rows.length > 0 && rows[rows.length - 1]?.kind === 'blank') rows.pop()
-  return { rows, headings, words }
+  return { rows, headings, words: countWords(blocks) }
 }
+
+const countWords = (blocks: Block[]) => blocks.reduce((n, b) => n + b.text.split(/\s+/).filter(Boolean).length, 0)
 
 /** The heading the reader is under at `row`, if any. */
 export function headingAt(l: Layout, row: number): Heading | undefined {
@@ -164,109 +298,7 @@ export function sectionAt(l: Layout, row: number): string | undefined {
   return parent ? `${parent.text} › ${h.text}` : h.text
 }
 
-// ── Blocks, for surfaces that wrap text themselves (the desktop app) ──────────
-
-export type BlockKind = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'code' | 'rule'
-export type Block = {
-  kind: BlockKind
-  text: string
-  spans: Span[]
-  /** A list item's marker: `•` or its number, such as `2.`. */
-  marker: string
-  /** A list item's nesting depth, 0 at the margin. */
-  depth: number
-  /** True on a list's last item, which keeps the space below the list. */
-  isListEnd: boolean
-}
-
-/** Splits Markdown into paragraphs, headings, list items, quotes and code. */
-export function parseBlocks(markdown: string): Block[] {
-  const out: Block[] = []
-  const src = markdown.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n')
-  let para: string[] = []
-  let quote: string[] = []
-  let code: string[] | null = null
-  let isInItem = false
-
-  const push = (kind: BlockKind, text: string, marker = '', depth = 0) =>
-    out.push({ kind, text, spans: kind === 'code' ? [{ text, style: 'code' }] : parseInline(text), marker, depth, isListEnd: false })
-  const flush = () => {
-    if (para.length > 0) push('p', para.join(' '))
-    if (quote.length > 0) push('quote', quote.join(' '))
-    para = []
-    quote = []
-  }
-
-  for (const raw of src) {
-    if (/^\s*(```|~~~)/.test(raw)) {
-      if (code === null) {
-        flush()
-        isInItem = false
-        code = []
-      } else {
-        push('code', code.join('\n'))
-        code = null
-      }
-      continue
-    }
-    if (code !== null) {
-      code.push(raw)
-      continue
-    }
-    const line = raw.trimEnd()
-    if (line.trim() === '') {
-      flush()
-      isInItem = false
-      continue
-    }
-    const h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line)
-    if (h) {
-      flush()
-      isInItem = false
-      const level = (h[1] ?? '#').length
-      push(level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3', h[2] ?? '')
-      continue
-    }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
-      flush()
-      isInItem = false
-      push('rule', '')
-      continue
-    }
-    const q = /^\s*>\s?(.*)$/.exec(line)
-    if (q) {
-      if (para.length > 0) flush()
-      quote.push(q[1] ?? '')
-      continue
-    }
-    const li = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
-    if (li) {
-      flush()
-      const mark = li[2] ?? '-'
-      push('li', li[3] ?? '', /\d/.test(mark) ? mark.replace(')', '.') : '•', Math.min(4, Math.floor((li[1] ?? '').length / 2)))
-      isInItem = true
-      continue
-    }
-    // A line after a quote ends the quote first, so the two keep their order.
-    if (quote.length > 0) flush()
-    const last = out[out.length - 1]
-    if (isInItem && last?.kind === 'li' && para.length === 0) {
-      // A wrapped list item's next line belongs to the item.
-      last.text = `${last.text} ${line.trim()}`
-      last.spans = parseInline(last.text)
-      continue
-    }
-    para.push(line.trim())
-  }
-  if (code !== null) push('code', code.join('\n'))
-  flush()
-  out.forEach((b, i) => {
-    const after = out[i + 1]
-    // A list ends before anything else, or where bullets turn to numbers or back.
-    if (b.kind === 'li' && (after?.kind !== 'li' || (after.marker === '•') !== (b.marker === '•'))) b.isListEnd = true
-  })
-  return out
-}
+// ── Desktop spacing and estimates ────────────────────────────────────────────
 
 /** Space a block keeps above and below it, in rows, as the desktop pane draws it. */
 export function blockMargins(b: Block): { top: number; bottom: number } {
@@ -286,7 +318,7 @@ export function blockMargins(b: Block): { top: number; bottom: number } {
  */
 export function estimateBlockStarts(blocks: Block[], columns: number): { starts: number[]; total: number } {
   const perRow = (b: Block) =>
-    Math.max(8, columns * (b.kind === 'h1' ? 0.6 : b.kind === 'h2' ? 0.8 : 1.1) - (b.kind === 'li' ? 3 + b.depth * 2 : 0))
+    Math.max(8, columns * (b.kind === 'h1' || b.kind === 'h2' ? 0.6 : 1.1) - (b.kind === 'li' ? 3 + b.depth * 2 : 0))
   const starts: number[] = []
   let row = 0
   for (const b of blocks) {
@@ -304,12 +336,10 @@ export function estimateBlockStarts(blocks: Block[], columns: number): { starts:
 /** Headings indexed by block, so `headingAt` and `sectionAt` work on blocks. */
 export function blockOutline(blocks: Block[]): Layout {
   const headings: Heading[] = []
-  let words = 0
   blocks.forEach((b, i) => {
-    words += b.text.split(/\s+/).filter(Boolean).length
     if (b.kind === 'h1' || b.kind === 'h2' || b.kind === 'h3') {
-      headings.push({ row: i, text: b.text.replace(/[*_`]/g, ''), level: b.kind === 'h1' ? 1 : b.kind === 'h2' ? 2 : 3 })
+      headings.push({ row: i, text: b.text, level: b.kind === 'h1' ? 1 : b.kind === 'h2' ? 2 : 3 })
     }
   })
-  return { rows: [], headings, words }
+  return { rows: [], headings, words: countWords(blocks) }
 }
