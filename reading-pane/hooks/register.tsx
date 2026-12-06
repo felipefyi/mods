@@ -14,9 +14,9 @@ const BAND_PADDING = 1.5
 // The band's bar: as thick as the app's own Progress, and the space above it.
 const BAR_HEIGHT = 0.3
 const LABEL_GAP = 'xs'
-// The desktop Contents list: the row you are under, and a row under the pointer.
-const TOC_CURRENT = 'userMessageBackground'
-const TOC_HOVER = 'userMessageBackground'
+// The app's pale tint: the band's bar track, and in the desktop Contents list
+// the row you are under and a row under the pointer.
+const TINT = 'userMessageBackground'
 
 const doc = atom({ plugin: 'reading-pane', key: 'doc' } as const, null as ReadingDoc | null, { shape: 'doc-1' })
 // The terminal: the document row at the top of the window. The desktop app:
@@ -360,8 +360,8 @@ export const register: Register = on => {
                   key={`toc-row-${index}`}
                   paddingX={1}
                   paddingLeft={isSub ? 3 : 1}
-                  {...(isHere ? { backgroundColor: TOC_CURRENT } : {})}
-                  hover={{ backgroundColor: TOC_HOVER }}
+                  {...(isHere ? { backgroundColor: TINT } : {})}
+                  hover={{ backgroundColor: TINT }}
                 >
                   <Button key={`toc-${index}`} plain label={entry.text} onPress={() => jumpTo(entry.row)}>
                     <Text weight={isSub ? 'regular' : 'semibold'}>{entry.text}</Text>
@@ -416,39 +416,24 @@ export const register: Register = on => {
     const l = layoutFor(current.text, cols - 1)
     // Header: the bar, the caption with its contents button, a rule.
     const room = Math.max(1, e.props.scroll.bodyRows - 3)
-    if (!isWidget) maxOffset = Math.max(0, l.rows.length - room)
+    maxOffset = Math.max(0, l.rows.length - room)
     const at = clamp(await read($, offset), 0, maxOffset)
     const progress = progressOf(l.words, at, maxOffset)
     // At the bottom the reader is on the last rows, not the window's top row.
     const probe = at >= maxOffset ? at + room - 1 : at + 1
     const where = sectionAt(l, probe) ?? title
-    const pctText = `${progress.percent}%`
 
-    const bar = (width: number, withPct: boolean) => (
+    const bar = (
       <Text wrap="truncate">
-        {barRuns(l, progress.fraction, width, maxOffset).map(run =>
+        {barRuns(l, progress.fraction, Math.max(8, cols - 6), maxOffset).map(run =>
           run.kind === 'fill' ? <Text color="claude">{run.text}</Text>
           : run.kind === 'tickFill' ? <Text color="claude" weight="bold">{run.text}</Text>
           : run.kind === 'tickTrack' ? <Text color="subtle" weight="bold">{run.text}</Text>
           : <Text dimColor>{run.text}</Text>,
         )}
-        {withPct ? <Text tabular weight="bold"> {pctText.padStart(4)}</Text> : ''}
+        <Text tabular weight="bold"> {`${progress.percent}%`.padStart(4)}</Text>
       </Text>
     )
-
-    if (isWidget) {
-      return (
-        <Box flexDirection="column" gap={1}>
-          <Box flexDirection="row" gap={1}>
-            <Box flexGrow={1} flexShrink={1}>
-              <Text wrap="truncate" weight="semibold">{title}</Text>
-            </Box>
-            <Text tabular weight="semibold">{pctText}</Text>
-          </Box>
-          {bar(Math.max(8, cols - 2), false)}
-        </Box>
-      )
-    }
 
     const drawRow = (row: Row) => {
       if (row.kind === 'blank') return <Text> </Text>
@@ -484,7 +469,7 @@ export const register: Register = on => {
     }
     return (
       <Box flexDirection="column">
-        {bar(Math.max(8, cols - 6), true)}
+        {bar}
         <Box flexDirection="row" gap={2}>
           <Box flexGrow={1} flexShrink={1}>
             <Text dimColor wrap="truncate">{where} · {progress.left}</Text>
@@ -528,7 +513,7 @@ export const register: Register = on => {
               <Text dimColor tabular>{`${progress.percent}% · ${progress.left}`}</Text>
             </Text>
           </Box>
-          <Box width="100%" height={BAR_HEIGHT} backgroundColor={TOC_CURRENT}>
+          <Box width="100%" height={BAR_HEIGHT} backgroundColor={TINT}>
             <Box width={`${progress.percent}%`} height={BAR_HEIGHT} backgroundColor="claude" />
           </Box>
         </Box>

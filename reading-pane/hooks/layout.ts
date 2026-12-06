@@ -89,12 +89,6 @@ function inlineSpans(tokens: Token[] | undefined, style: Style = 'plain', out: S
   return out
 }
 
-/** Inline Markdown as styled runs: `**bold**`, `*italic*`, `` `code` ``, links. */
-export function parseInline(text: string): Span[] {
-  const first = lexer(text)[0] as { tokens?: Token[] } | undefined
-  return inlineSpans(first?.tokens)
-}
-
 const textOf = (spans: Span[]) => spans.map(s => s.text).join('')
 
 // ── Blocks ───────────────────────────────────────────────────────────────────
