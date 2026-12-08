@@ -4,9 +4,9 @@ import { layout, parseBlocks, sectionAt } from './layout'
 import { barRuns } from './register'
 
 const PANE = {
-  plugin: 'read-markdown',
+  plugin: 'read-with-progress',
   component: 'Pane',
-  requestId: 'read-markdown',
+  requestId: 'read-with-progress',
   props: {
     title: 'guide.md',
     isFocused: true,
@@ -48,14 +48,14 @@ test('a word longer than the line is cut, not looped on', () => {
   expect(l.rows.length >= 6).toBe(true)
 })
 
-test('/read-markdown opens the pane at 0% and scrolling moves the pinned bar', async ($, on) => {
-  on('command.register', () => ({ value: { command: 'read-markdown' } }))
+test('/read-with-progress opens the pane at 0% and scrolling moves the pinned bar', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'read-with-progress' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('fs.read', () => ({ value: DOC }))
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ran = await $.command.run({ command: 'read-markdown', args: 'docs/guide.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  const ran = await $.command.run({ command: 'read-with-progress', args: 'docs/guide.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
   expect(ran.text).toBe('Opened guide.md in the reading pane.')
 
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
@@ -69,7 +69,7 @@ test('/read-markdown opens the pane at 0% and scrolling moves the pinned bar', a
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // The person's wheel, far past the end: the pane moves its own window there.
-  await $.ui.scroll({ component: 'Pane', requestId: 'read-markdown', offset: 1, by: 500, bodyRows: 10, contentRows: 10, origin: { kind: 'person' } } as never)
+  await $.ui.scroll({ component: 'Pane', requestId: 'read-with-progress', offset: 1, by: 500, bodyRows: 10, contentRows: 10, origin: { kind: 'person' } } as never)
   expect((await ui.find({ type: 'Text', text: /%$/ }))?.text).toMatch(/100%$/)
   expect((await ui.find({ type: 'Text', text: /done$/ }))?.text).toBe('Ending · done')
   await ui.unmount()
@@ -95,12 +95,12 @@ test('the bar marks where each section starts', () => {
 })
 
 async function openNested($: any, on: any) {
-  on('command.register', () => ({ value: { command: 'read-markdown' } }))
+  on('command.register', () => ({ value: { command: 'read-with-progress' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('fs.read', () => ({ value: NESTED }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'read-markdown', args: 'report.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  await $.command.run({ command: 'read-with-progress', args: 'report.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
 }
 
 test('contents opens, and a heading in it jumps there and closes it', async ($, on) => {
@@ -116,7 +116,7 @@ test('contents opens, and a heading in it jumps there and closes it', async ($, 
 })
 
 const BAND = {
-  plugin: 'read-markdown',
+  plugin: 'read-with-progress',
   component: 'AbovePrompt',
   requestId: 'band',
   props: {
@@ -204,16 +204,16 @@ test('a quote followed by a line keeps its place, and links may hold parentheses
 
 test('the terminal wheel pages the open Contents list, not the document behind it', async ($, on) => {
   const many = ['# Long', '', ...Array.from({ length: 30 }, (_, i) => `## Part ${i + 1}\n\nText of part ${i + 1}.`)].join('\n\n')
-  on('command.register', () => ({ value: { command: 'read-markdown' } }))
+  on('command.register', () => ({ value: { command: 'read-with-progress' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('fs.read', () => ({ value: many }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'read-markdown', args: 'long.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  await $.command.run({ command: 'read-with-progress', args: 'long.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'contents' })
   expect(await ui.find({ type: 'Button', text: /Part 30$/ })).toBeFalsy()
-  await $.ui.scroll({ component: 'Pane', requestId: 'read-markdown', offset: 1, by: 100, bodyRows: 10, contentRows: 11, origin: { kind: 'person' } } as never)
+  await $.ui.scroll({ component: 'Pane', requestId: 'read-with-progress', offset: 1, by: 100, bodyRows: 10, contentRows: 11, origin: { kind: 'person' } } as never)
   expect(await ui.find({ type: 'Button', text: /Part 30$/ })).toBeTruthy()
   await ui.press({ key: 'contents' })
   expect((await ui.find({ type: 'Text', text: /%$/ }))?.text).toMatch(/ 0%$/)
@@ -221,12 +221,12 @@ test('the terminal wheel pages the open Contents list, not the document behind i
 })
 
 test('a desktop document that fits the pane reads as done', async ($, on) => {
-  on('command.register', () => ({ value: { command: 'read-markdown' } }))
+  on('command.register', () => ({ value: { command: 'read-with-progress' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('fs.read', () => ({ value: '# Short\n\nOne paragraph.' }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'read-markdown', args: 'short.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  await $.command.run({ command: 'read-with-progress', args: 'short.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, scroll: { offset: 0, bodyRows: 30 } } })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await band.find({ type: 'Text', text: /^100% · done$/ }))?.text).toBe('100% · done')
@@ -236,12 +236,12 @@ test('a desktop document that fits the pane reads as done', async ($, on) => {
 
 test('the desktop Contents list shows every heading', async ($, on) => {
   const many = ['# Long', '', ...Array.from({ length: 30 }, (_, i) => `## Part ${i + 1}\n\nText of part ${i + 1}.`)].join('\n\n')
-  on('command.register', () => ({ value: { command: 'read-markdown' } }))
+  on('command.register', () => ({ value: { command: 'read-with-progress' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('fs.read', () => ({ value: many }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'read-markdown', args: 'long.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  await $.command.run({ command: 'read-with-progress', args: 'long.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   await band.press({ key: 'contents' })
@@ -294,15 +294,15 @@ test('the band spaces the label above a thin bar filled to the percent', async (
   await pane.unmount()
 })
 
-test('the pane tab names the file on /read-markdown and on a bare /read-markdown', async ($, on) => {
+test('the pane tab names the file on /read-with-progress and on a bare /read-with-progress', async ($, on) => {
   const opened: unknown[] = []
-  on('command.register', () => ({ value: { command: 'read-markdown' } }))
+  on('command.register', () => ({ value: { command: 'read-with-progress' } }))
   on('ui.open', (_: unknown, e: unknown) => (opened.push(e), { value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('fs.read', () => ({ value: NESTED }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'read-markdown', args: 'docs/report.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
-  await $.command.run({ command: 'read-markdown', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  await $.command.run({ command: 'read-with-progress', args: 'docs/report.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  await $.command.run({ command: 'read-with-progress', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
   expect(opened.map(e => (e as { title?: string }).title)).toEqual(['report.md', 'report.md'])
 })
 
@@ -313,10 +313,10 @@ test('an early scroll report from a pane not drawn yet does not read as done', a
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   // As the file opens, the scroll to the top reports a tree no taller than the pane.
-  await $.ui.scroll({ component: 'Pane', requestId: 'read-markdown', offset: 0, by: 0, bodyRows: 10, contentRows: 4, origin: { kind: 'plugin', name: 'read-markdown' } } as never)
+  await $.ui.scroll({ component: 'Pane', requestId: 'read-with-progress', offset: 0, by: 0, bodyRows: 10, contentRows: 4, origin: { kind: 'plugin', name: 'read-with-progress' } } as never)
   expect((await band.find({ type: 'Text', text: /^\d+% · / }))?.text).toMatch(/^0% · ~\d+ min left$/)
   // Once the real height arrives, progress follows it.
-  await $.ui.scroll({ component: 'Pane', requestId: 'read-markdown', offset: 45, by: 45, bodyRows: 10, contentRows: 100, origin: { kind: 'person' } } as never)
+  await $.ui.scroll({ component: 'Pane', requestId: 'read-with-progress', offset: 45, by: 45, bodyRows: 10, contentRows: 100, origin: { kind: 'person' } } as never)
   expect((await band.find({ type: 'Text', text: /^\d+% · / }))?.text).toMatch(/^50% · /)
   await band.unmount()
   await pane.unmount()
@@ -325,7 +325,7 @@ test('an early scroll report from a pane not drawn yet does not read as done', a
 test('the band shows only while the reading pane is the tab on show', async ($, on) => {
   let isPaneShown = true
   const clock = mock.clock(on)
-  on('ui.panes', () => ({ value: [{ id: 'read-markdown', title: 'report.md', isShown: isPaneShown, isFocused: false, isPlaced: true }] }))
+  on('ui.panes', () => ({ value: [{ id: 'read-with-progress', title: 'report.md', isShown: isPaneShown, isFocused: false, isPlaced: true }] }))
   await openNested($, on)
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -343,12 +343,12 @@ test('the band shows only while the reading pane is the tab on show', async ($, 
 })
 
 test('desktop list items are top-aligned with a little space between them', async ($, on) => {
-  on('command.register', () => ({ value: { command: 'read-markdown' } }))
+  on('command.register', () => ({ value: { command: 'read-with-progress' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('fs.read', () => ({ value: '# List\n\n1. First item that is long enough to wrap onto a second line in a narrow pane.\n2. Second\n\nAfter.' }))
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.command.run({ command: 'read-markdown', args: 'l.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
+  await $.command.run({ command: 'read-with-progress', args: 'l.md', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } } as never)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Box', key: 'b-1' }))?.props).toMatchObject({ alignItems: 'flex-start', marginBottom: 0.5 })
   expect((await ui.find({ type: 'Box', key: 'b-2' }))?.props).toMatchObject({ alignItems: 'flex-start', marginBottom: 1 })

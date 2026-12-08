@@ -1,1 +1,0 @@
-{ "name": "read-markdown", "version": "0.1.0", "description": "Read Markdown files in a side pane with a pinned reading progress bar", "types": "./types/index.d.ts" }

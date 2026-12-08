@@ -5,7 +5,7 @@ import type { ReadingDoc } from '../types'
 import { blockMargins, blockOutline, estimateBlockStarts, headingAt, layout, parseBlocks, sectionAt } from './layout'
 import type { Block, Heading, Layout, Row, Span } from './layout'
 
-const PANE = 'read-markdown'
+const PANE = 'read-with-progress'
 const WORDS_PER_MINUTE = 230
 // The desktop pane's side padding, in columns.
 const PAGE_PADDING = 1.5
@@ -18,16 +18,16 @@ const LABEL_GAP = 'xs'
 // the row you are under and a row under the pointer.
 const TINT = 'userMessageBackground'
 
-const doc = atom({ plugin: 'read-markdown', key: 'doc' } as const, null as ReadingDoc | null, { shape: 'doc-1' })
+const doc = atom({ plugin: 'read-with-progress', key: 'doc' } as const, null as ReadingDoc | null, { shape: 'doc-1' })
 // The terminal: the document row at the top of the window. The desktop app:
 // the pane's own scroll offset, in its rows.
-const offset = atom({ plugin: 'read-markdown', key: 'offset' } as const, 0, { shape: 'offset-1' })
-const tocOpen = atom({ plugin: 'read-markdown', key: 'tocOpen' } as const, false, { shape: 'toc-1' })
-const isOpen = atom({ plugin: 'read-markdown', key: 'isOpen' } as const, false, { shape: 'open-1' })
+const offset = atom({ plugin: 'read-with-progress', key: 'offset' } as const, 0, { shape: 'offset-1' })
+const tocOpen = atom({ plugin: 'read-with-progress', key: 'tocOpen' } as const, false, { shape: 'toc-1' })
+const isOpen = atom({ plugin: 'read-with-progress', key: 'isOpen' } as const, false, { shape: 'open-1' })
 // The terminal's Contents list: its first heading in view, paged by the wheel.
-const tocOffset = atom({ plugin: 'read-markdown', key: 'tocOffset' } as const, 0, { shape: 'tocOffset-1' })
+const tocOffset = atom({ plugin: 'read-with-progress', key: 'tocOffset' } as const, 0, { shape: 'tocOffset-1' })
 // Whether the reading pane is the tab on show: the band appears only then.
-const isShown = atom({ plugin: 'read-markdown', key: 'isShown' } as const, false, { shape: 'shown-1' })
+const isShown = atom({ plugin: 'read-with-progress', key: 'isShown' } as const, false, { shape: 'shown-1' })
 
 // Two ways to scroll. The terminal lets the mod move its own window under a
 // header pinned in the pane. The desktop app scrolls a pane's body itself
@@ -164,7 +164,7 @@ async function revealBlock($: EngineInterface, index: number) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'read-markdown',
+      name: 'read-with-progress',
       description: 'Open a Markdown file in the reading pane, with a progress bar',
       argumentHint: '<file.md>',
     })
@@ -181,7 +181,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'read-markdown' }, async ($, e) => {
+  on('command.run', { command: 'read-with-progress' }, async ($, e) => {
     let path = e.args.trim().replace(/^(['"])(.*)\1$/, '$2')
     if (path === '~' || path.startsWith('~/')) {
       const home = await $.env.get('HOME')
@@ -204,7 +204,7 @@ export const register: Register = on => {
       current = { path, name, text }
       await update($, doc, () => ({ path, name, text }))
     }
-    if (!current) return { text: 'Usage: /read-markdown <file.md>' }
+    if (!current) return { text: 'Usage: /read-with-progress <file.md>' }
     await update($, tocOpen, () => false)
     await update($, isOpen, () => true)
     await update($, isShown, () => true)
@@ -230,7 +230,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The pane's tab names the file, however the pane is opened: by /read-markdown, or
+  // The pane's tab names the file, however the pane is opened: by /read-with-progress, or
   // by the app bringing it back (after a reload, say) with no title of its own.
   on('ui.open', async ($, e, next) => {
     if (e.id !== PANE) return next(e)
@@ -266,7 +266,7 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const current = await read($, doc)
     if (!current) {
-      return <Text dimColor>Run /read-markdown &lt;file.md&gt; to open a document.</Text>
+      return <Text dimColor>Run /read-with-progress &lt;file.md&gt; to open a document.</Text>
     }
 
     const isTerminal = e.surface === 'terminal'
