@@ -3,8 +3,8 @@
   "owner": { "name": "felipefyi" },
   "plugins": [
     {
-      "name": "read-markdown",
-      "source": "./read-markdown",
+      "name": "read-with-progress",
+      "source": "./read-with-progress",
       "description": "Read Markdown files in a side pane with a pinned reading progress bar"
     }
   ]
